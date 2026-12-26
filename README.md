@@ -9,6 +9,7 @@ A browser-based multiple-choice quiz built with vanilla JavaScript, HTML, and CS
 - Questions loaded from the Open Trivia Database
 - Randomized answer order
 - Immediate correct/incorrect feedback
+- Keyboard-accessible category selection
 - One-time answer handling to prevent duplicate scoring
 - Final score and return-to-category flow
 
@@ -59,3 +60,7 @@ An internet connection is required. Question availability depends on the selecte
 ## Scoring
 
 Each correct answer is worth one point. The final result is displayed as a score out of the number of questions returned by the API.
+
+## Continuous Integration
+
+GitHub Actions runs `node --check main.js` on pull requests and pushes to `main`. This validates syntax only; quiz flow and API behavior still require browser testing.
