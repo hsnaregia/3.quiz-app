@@ -1,3 +1,10 @@
+import {
+  applyAnswerScore,
+  getCategoryIdFromBox,
+  isCorrectAnswer,
+  shuffleOptions,
+} from "./quiz-utils.mjs";
+
 const API_URL = 'https://opentdb.com/api.php?amount=10&type=multiple';
 const categoryBoxes = document.querySelectorAll('.boxes');
 const categoryScreen = document.querySelector('.container');
@@ -28,11 +35,6 @@ function setScreen(screenToShow) {
   });
 }
 
-function getCategoryFromBox(id) {
-  const number = Number(id.slice(1));
-  return number + 8;
-}
-
 async function startQuiz(category) {
   if (loading) return;
   loading = true;
@@ -53,7 +55,7 @@ async function startQuiz(category) {
     questions = data.results.map((item) => ({
       text: decodeHtml(item.question),
       correct: decodeHtml(item.correct_answer),
-      answers: shuffle([
+      answers: shuffleOptions([
         ...item.incorrect_answers.map(decodeHtml),
         decodeHtml(item.correct_answer),
       ]),
@@ -73,15 +75,6 @@ async function startQuiz(category) {
   } finally {
     loading = false;
   }
-}
-
-function shuffle(items) {
-  const shuffled = [...items];
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const randomIndex = Math.floor(Math.random() * (index + 1));
-    [shuffled[index], shuffled[randomIndex]] = [shuffled[randomIndex], shuffled[index]];
-  }
-  return shuffled;
 }
 
 function renderQuestion() {
@@ -118,7 +111,7 @@ function chooseAnswer(button) {
     }
   });
 
-  if (selectedAnswer === correctAnswer) score += 1;
+  score = applyAnswerScore(score, isCorrectAnswer(selectedAnswer, correctAnswer));
 
   answerTimeout = window.setTimeout(() => {
     answerTimeout = null;
@@ -144,7 +137,8 @@ categoryBoxes.forEach((box) => {
   box.setAttribute('aria-disabled', 'false');
 
   const selectCategory = () => {
-    if (!loading) startQuiz(getCategoryFromBox(box.id));
+    const category = getCategoryIdFromBox(box.id);
+    if (!loading && category !== null) startQuiz(category);
   };
 
   box.addEventListener('click', selectCategory);
