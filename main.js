@@ -1,182 +1,156 @@
+const API_URL = 'https://opentdb.com/api.php?amount=10&type=multiple';
+const categoryBoxes = document.querySelectorAll('.boxes');
+const categoryScreen = document.querySelector('.container');
+const questionScreen = document.querySelector('.question_cont');
+const answerButtons = Array.from(document.querySelectorAll('.btn'));
+const resultScreen = document.querySelector('.end-game-screen');
+const scoreLabel = document.getElementById('score');
+const restartButton = document.querySelector('.loading');
+const questionLabel = document.getElementById('quiz');
 
-const load = document.querySelector(".loading");
-
-
-const url = "https://opentdb.com/api.php?amount=10";
-const box = document.querySelectorAll(".boxes");
-const first = document.querySelector(".container");
-const second = document.querySelector(".question_cont");
-const buttons = document.querySelectorAll(".btn");
-const show_score = document.getElementById('score');
-const last_page = document.querySelector('.end-game-screen');
-let used_Nums = [];
-let question = [];
-let user_answers=[];
-let correct_answers=[];
+let questions = [];
+let currentQuestion = 0;
 let score = 0;
-box_choice();
+let answered = false;
 
-let response ;
-
-async function fetch_dat(api_url) {
-  
-  response = await fetch(api_url);
-  const data = await response.json();
-  console.log(data);
-
-  
- 
-  question = data.results.map((result, index) => ({
-    id: index + 1,
-    quest: result.question,
-    answer: result.correct_answer,
-    wrong: result.incorrect_answers,
-  }));
-  
-  play();
+function decodeHtml(value) {
+  const textarea = document.createElement('textarea');
+  textarea.innerHTML = value;
+  return textarea.value;
 }
-function answerCheck(number) {
-  
-  for (let index = 0; index < 4; index++) {
-    if (buttons[index].innerText == question[number].answer) {
-      buttons[index].classList.add("correct"); 
-      correct_answers.push(index+1);
-      
-    } else {
-      buttons[index].classList.add("incorrect"); 
+
+function setScreen(screenToShow) {
+  [categoryScreen, questionScreen, resultScreen].forEach((screen) => {
+    screen.classList.toggle('show', screen === screenToShow);
+    screen.classList.toggle('hide', screen !== screenToShow);
+  });
+}
+
+function getCategoryFromBox(id) {
+  const number = Number(id.slice(1));
+  return number + 8;
+}
+
+async function startQuiz(category) {
+  categoryBoxes.forEach((box) => {
+    box.style.pointerEvents = 'none';
+  });
+
+  try {
+    const response = await fetch(`${API_URL}&category=${category}`);
+    if (!response.ok) throw new Error(`Trivia API returned ${response.status}`);
+
+    const data = await response.json();
+    if (data.response_code !== 0 || !Array.isArray(data.results) || !data.results.length) {
+      throw new Error('No questions are available for this category.');
     }
-  }
-}
 
-function play() {
-  let counter = 0;
+    questions = data.results.map((item) => ({
+      text: decodeHtml(item.question),
+      correct: decodeHtml(item.correct_answer),
+      answers: shuffle([
+        ...item.incorrect_answers.map(decodeHtml),
+        decodeHtml(item.correct_answer),
+      ]),
+    }));
 
-  showQuestion(counter);
-
-  buttons.forEach((point, index) => {
-    point.addEventListener('click', function () {
-      let choice_id = this.children[0].id;
-      
-      user_answers[counter]=choice_id.slice(4,5);
-      answerCheck(counter);
-
-      setTimeout(() => {
-        buttons.forEach((btn) => {
-          btn.classList.remove("correct", "incorrect");
-        });
-
-        counter++;
-
-        
-        if (counter < question.length) {
-          used_Nums=[];
-          showQuestion(counter);
-        } else {
-          console.log('Quiz complete. User answers:');
-          endQuiz(); 
-        }
-      }, 2000); 
+    currentQuestion = 0;
+    score = 0;
+    setScreen(questionScreen);
+    renderQuestion();
+  } catch (error) {
+    console.error('Unable to start quiz:', error);
+    alert('Questions could not be loaded. Please try another category.');
+    categoryBoxes.forEach((box) => {
+      box.style.pointerEvents = '';
     });
+  }
+}
+
+function shuffle(items) {
+  const shuffled = [...items];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[randomIndex]] = [shuffled[randomIndex], shuffled[index]];
+  }
+  return shuffled;
+}
+
+function renderQuestion() {
+  const question = questions[currentQuestion];
+  if (!question) {
+    finishQuiz();
+    return;
+  }
+
+  answered = false;
+  questionLabel.textContent = question.text;
+
+  answerButtons.forEach((button, index) => {
+    button.classList.remove('correct', 'incorrect');
+    button.disabled = false;
+    button.textContent = question.answers[index];
+    button.dataset.answer = question.answers[index];
   });
 }
 
+function chooseAnswer(button) {
+  if (answered) return;
+  answered = true;
 
-function rand_generator(maxNr) {
-  let random = Math.trunc(Math.random() * maxNr) + 1;
+  const selectedAnswer = button.dataset.answer;
+  const correctAnswer = questions[currentQuestion].correct;
 
-  if (!used_Nums.includes(random)) {
-    used_Nums.push(random);
-    return random;
-  } else {
-    if (used_Nums.length < maxNr) {
-      return rand_generator(maxNr);
+  answerButtons.forEach((answerButton) => {
+    answerButton.disabled = true;
+    if (answerButton.dataset.answer === correctAnswer) {
+      answerButton.classList.add('correct');
+    } else if (answerButton === button) {
+      answerButton.classList.add('incorrect');
+    }
+  });
+
+  if (selectedAnswer === correctAnswer) score += 1;
+
+  window.setTimeout(() => {
+    currentQuestion += 1;
+    if (currentQuestion < questions.length) {
+      renderQuestion();
     } else {
-      console.log("No more numbers available.");
-      return false;
+      finishQuiz();
     }
-  }
+  }, 1200);
 }
 
-function showQuestion(questionNumber) {
-  const questi = question[questionNumber];
-  document.getElementById("quiz").innerText = questi.quest;
-  let array_answ = [...questi.wrong];
-  array_answ.push(questi.answer);
-
-  for (let index = 0; index < 4; index++) {
-    rand_generator(4);
-    console.log(used_Nums);
-
-    document.getElementById(`answ${used_Nums[index]}`).innerText =
-      array_answ[index];
-  }
+function finishQuiz() {
+  scoreLabel.textContent = `You scored ${score} out of ${questions.length}`;
+  setScreen(resultScreen);
 }
 
-function box_choice() {
-  const boxes = document.querySelectorAll(".boxes");
-  boxes.forEach((box) => {
-    box.addEventListener("click", function () {
-      let info = ID(this.id);
-      url_code = `${url}&category=${info}&type=multiple`;
-      console.log(url_code);
-      setTimeout(() => {
-        first.classList.add("hide");
-        first.classList.remove("show");
-        second.classList.add("show");
-        second.classList.remove("hide");
-      }, 1000);
-      fetch_dat(url_code);
-    });
+categoryBoxes.forEach((box) => {
+  box.addEventListener('click', () => {
+    if (box.style.pointerEvents === 'none') return;
+    startQuiz(getCategoryFromBox(box.id));
   });
-}
+});
 
-function ID(data) {
-  let x = data.slice(1, data.length);
-  x = parseInt(x) + 8;
-  return x;
-}
+answerButtons.forEach((button) => {
+  button.addEventListener('click', () => chooseAnswer(button));
+});
 
-
-function endQuiz(){
-  console.log(user_answers);
-  console.log(correct_answers);
-  for(let index = 0; index<question.length; index++){
-    if(parseInt(user_answers[index])== parseInt(correct_answers[index])){
-      score+=200;
-    }
-    console.log(score);
-  }
-
-  show_score.innerText=`you scored ${score}`;
-  second.classList.add("hide");
-  second.classList.remove("show");
-  last_page.classList.add("show");
-  last_page.classList.remove("hide");
-  reload();
-  
-}
-
-
-function reload() {
-  load.addEventListener('click', function() {
-    load.classList.add("loader");
-    setTimeout(() => {
-      last_page.classList.add("hide");
-      last_page.classList.remove("show");
-      first.classList.add("show");
-      first.classList.remove("hide");
-       used_Nums = [];
-       
-      user_answers=[];  
-      question=[];
-       correct_answers=[];
-       score = 0;
-      console.log("question  =" , question);
-      console.log("correct answers = " ,correct_answers);
-      console.log( "user answers =" ,user_answers );
-      console.log( "score = ", score);
-      console.log("question answers =" ,question.answer);
-      load.classList.remove("loader");
-    }, 4000);
+restartButton.addEventListener('click', () => {
+  questions = [];
+  currentQuestion = 0;
+  score = 0;
+  answered = false;
+  answerButtons.forEach((button) => {
+    button.disabled = false;
+    button.classList.remove('correct', 'incorrect');
   });
-}
+  categoryBoxes.forEach((box) => {
+    box.style.pointerEvents = '';
+  });
+  setScreen(categoryScreen);
+});
+
+setScreen(categoryScreen);
