@@ -12,6 +12,8 @@ let questions = [];
 let currentQuestion = 0;
 let score = 0;
 let answered = false;
+let loading = false;
+let answerTimeout = null;
 
 function decodeHtml(value) {
   const textarea = document.createElement('textarea');
@@ -32,8 +34,11 @@ function getCategoryFromBox(id) {
 }
 
 async function startQuiz(category) {
+  if (loading) return;
+  loading = true;
   categoryBoxes.forEach((box) => {
     box.style.pointerEvents = 'none';
+    box.setAttribute('aria-disabled', 'true');
   });
 
   try {
@@ -63,7 +68,10 @@ async function startQuiz(category) {
     alert('Questions could not be loaded. Please try another category.');
     categoryBoxes.forEach((box) => {
       box.style.pointerEvents = '';
+      box.setAttribute('aria-disabled', 'false');
     });
+  } finally {
+    loading = false;
   }
 }
 
@@ -112,7 +120,8 @@ function chooseAnswer(button) {
 
   if (selectedAnswer === correctAnswer) score += 1;
 
-  window.setTimeout(() => {
+  answerTimeout = window.setTimeout(() => {
+    answerTimeout = null;
     currentQuestion += 1;
     if (currentQuestion < questions.length) {
       renderQuestion();
@@ -128,9 +137,22 @@ function finishQuiz() {
 }
 
 categoryBoxes.forEach((box) => {
-  box.addEventListener('click', () => {
-    if (box.style.pointerEvents === 'none') return;
-    startQuiz(getCategoryFromBox(box.id));
+  const categoryName = box.querySelector('p')?.textContent.trim() || 'trivia';
+  box.setAttribute('role', 'button');
+  box.setAttribute('tabindex', '0');
+  box.setAttribute('aria-label', `Start ${categoryName} quiz`);
+  box.setAttribute('aria-disabled', 'false');
+
+  const selectCategory = () => {
+    if (!loading) startQuiz(getCategoryFromBox(box.id));
+  };
+
+  box.addEventListener('click', selectCategory);
+  box.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      selectCategory();
+    }
   });
 });
 
@@ -139,6 +161,10 @@ answerButtons.forEach((button) => {
 });
 
 restartButton.addEventListener('click', () => {
+  if (answerTimeout !== null) {
+    window.clearTimeout(answerTimeout);
+    answerTimeout = null;
+  }
   questions = [];
   currentQuestion = 0;
   score = 0;
@@ -149,6 +175,7 @@ restartButton.addEventListener('click', () => {
   });
   categoryBoxes.forEach((box) => {
     box.style.pointerEvents = '';
+    box.setAttribute('aria-disabled', 'false');
   });
   setScreen(categoryScreen);
 });
